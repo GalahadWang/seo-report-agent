@@ -23,6 +23,20 @@ public class SeoProperties {
     public static class Report {
         /** 打开后不调真实模型，返回固定假数据。 */
         private boolean mockEnabled;
+        /** 单次模型调用超时。默认 20 秒；测试里可以改短。 */
+        private long sectionTimeoutMs = 20_000;
+        /** 章节池：一份报告 4 章，核心线程按这个数设。 */
+        private int sectionCorePoolSize = 4;
+        private int sectionMaxPoolSize = 8;
+        private int sectionQueueCapacity = 16;
+        /**
+         * 模型调用池：和章节池分开，避免章节线程占满后模型调用排不上。
+         * 核心线程和最大线程都设为 16：orTimeout 不会取消底层调用，超时后的旧调用仍占线程，
+         * 重试和降级必须还能立刻拿到线程，不能先去排队。
+         */
+        private int modelCallCorePoolSize = 16;
+        private int modelCallMaxPoolSize = 16;
+        private int modelCallQueueCapacity = 32;
 
         public boolean isMockEnabled() {
             return mockEnabled;
@@ -30,6 +44,62 @@ public class SeoProperties {
 
         public void setMockEnabled(boolean mockEnabled) {
             this.mockEnabled = mockEnabled;
+        }
+
+        public long getSectionTimeoutMs() {
+            return sectionTimeoutMs;
+        }
+
+        public void setSectionTimeoutMs(long sectionTimeoutMs) {
+            this.sectionTimeoutMs = sectionTimeoutMs;
+        }
+
+        public int getSectionCorePoolSize() {
+            return sectionCorePoolSize;
+        }
+
+        public void setSectionCorePoolSize(int sectionCorePoolSize) {
+            this.sectionCorePoolSize = sectionCorePoolSize;
+        }
+
+        public int getSectionMaxPoolSize() {
+            return sectionMaxPoolSize;
+        }
+
+        public void setSectionMaxPoolSize(int sectionMaxPoolSize) {
+            this.sectionMaxPoolSize = sectionMaxPoolSize;
+        }
+
+        public int getSectionQueueCapacity() {
+            return sectionQueueCapacity;
+        }
+
+        public void setSectionQueueCapacity(int sectionQueueCapacity) {
+            this.sectionQueueCapacity = sectionQueueCapacity;
+        }
+
+        public int getModelCallCorePoolSize() {
+            return modelCallCorePoolSize;
+        }
+
+        public void setModelCallCorePoolSize(int modelCallCorePoolSize) {
+            this.modelCallCorePoolSize = modelCallCorePoolSize;
+        }
+
+        public int getModelCallMaxPoolSize() {
+            return modelCallMaxPoolSize;
+        }
+
+        public void setModelCallMaxPoolSize(int modelCallMaxPoolSize) {
+            this.modelCallMaxPoolSize = modelCallMaxPoolSize;
+        }
+
+        public int getModelCallQueueCapacity() {
+            return modelCallQueueCapacity;
+        }
+
+        public void setModelCallQueueCapacity(int modelCallQueueCapacity) {
+            this.modelCallQueueCapacity = modelCallQueueCapacity;
         }
     }
 

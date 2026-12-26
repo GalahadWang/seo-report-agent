@@ -10,6 +10,7 @@ import java.time.Duration;
 
 /**
  * 英文可选模型。没配 CLAUDE_API_KEY 时这个客户端仍会创建，但路由不会选它。
+ * HTTP 超时 20 秒：CompletableFuture.orTimeout 不会取消底层请求，真正结束调用靠这里。
  */
 @Component
 public class ClaudeClient implements ReportModelClient {
@@ -26,7 +27,7 @@ public class ClaudeClient implements ReportModelClient {
                         .baseUrl(config.getBaseUrl())
                         .model(config.getModel())
                         .maxTokens(4096)
-                        .timeout(Duration.ofSeconds(60))
+                        .timeout(Duration.ofSeconds(20))
                         .build())
                 .build();
         this.chatClient = ChatClient.create(chatModel);
@@ -42,7 +43,7 @@ public class ClaudeClient implements ReportModelClient {
         return ChatClientSupport.call(
                 chatClient,
                 prompt,
-                AnthropicChatOptions.builder().model(model).maxTokens(4096).timeout(Duration.ofSeconds(60)),
+                AnthropicChatOptions.builder().model(model).maxTokens(4096).timeout(Duration.ofSeconds(20)),
                 model);
     }
 }

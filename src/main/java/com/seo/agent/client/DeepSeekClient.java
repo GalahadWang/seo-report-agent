@@ -10,6 +10,7 @@ import java.time.Duration;
 
 /**
  * 中文主模型。单独建 ChatClient，避免和备用模型共用同一个 OpenAI base-url。
+ * HTTP 超时 20 秒：CompletableFuture.orTimeout 不会取消底层请求，真正结束调用靠这里。
  */
 @Component
 public class DeepSeekClient implements ReportModelClient {
@@ -25,7 +26,7 @@ public class DeepSeekClient implements ReportModelClient {
                         .apiKey(ChatClientSupport.keyOrPlaceholder(config.getApiKey()))
                         .baseUrl(config.getBaseUrl())
                         .model(config.getModel())
-                        .timeout(Duration.ofSeconds(60))
+                        .timeout(Duration.ofSeconds(20))
                         .build())
                 .build();
         this.chatClient = ChatClient.create(chatModel);
@@ -41,7 +42,7 @@ public class DeepSeekClient implements ReportModelClient {
         return ChatClientSupport.call(
                 chatClient,
                 prompt,
-                OpenAiChatOptions.builder().model(model).timeout(Duration.ofSeconds(60)),
+                OpenAiChatOptions.builder().model(model).timeout(Duration.ofSeconds(20)),
                 model);
     }
 }

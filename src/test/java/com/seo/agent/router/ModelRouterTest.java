@@ -76,4 +76,28 @@ class ModelRouterTest {
 
         assertThat(client).isSameAs(mockReportModelClient);
     }
+
+    @Test
+    void backupIsAvailableWhenPrimaryIsDeepSeek() {
+        properties.getLlm().getDeepseek().setApiKey("deepseek-key");
+        properties.getLlm().getBackup().setApiKey("backup-key");
+
+        assertThat(router.resolveBackup("zh")).contains(backupModelClient);
+    }
+
+    @Test
+    void mockModeDoesNotFallBack() {
+        properties.getReport().setMockEnabled(true);
+        properties.getLlm().getBackup().setApiKey("backup-key");
+
+        assertThat(router.resolveBackup("zh")).isEmpty();
+    }
+
+    @Test
+    void noSecondFallbackWhenPrimaryIsAlreadyBackup() {
+        properties.getLlm().getBackup().setApiKey("backup-key");
+
+        assertThat(router.resolve("en")).isSameAs(backupModelClient);
+        assertThat(router.resolveBackup("en")).isEmpty();
+    }
 }

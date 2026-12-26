@@ -10,6 +10,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
+import java.util.Optional;
+
 /**
  * 按报告语言选模型。中文走 DeepSeek；英文优先 Claude，没配 key 就走备用模型。
  * mock 打开或三个 key 都空时，一律返回假数据，避免本地启动去打真实接口。
@@ -65,6 +67,27 @@ public class ModelRouter {
         }
         log.info("中文报告没有可用模型，改用 mock");
         return mockReportModelClient;
+    }
+
+    /**
+     * 返回该语言的备用模型。mock 不降级；主模型已经是备用模型时也不再切一次。
+     */
+    public Optional<ReportModelClient> resolveBackup(String language) {
+        if (useMock()) {
+            log.info("mock 模式不降级，language={}", language);
+            return Optional.empty();
+        }
+        if (!properties.getLlm().getBackup().configured()) {
+            log.info("未配置备用模型，无法降级，language={}", language);
+            return Optional.empty();
+        }
+        ReportModelClient primary = resolve(language);
+        if (primary == backupModelClient) {
+            log.info("主模型已经是备用模型，不再降级，language={}", language);
+            return Optional.empty();
+        }
+        log.info("备用模型可用，language={} backup={}", language, backupModelClient.name());
+        return Optional.of(backupModelClient);
     }
 
     private boolean useMock() {
