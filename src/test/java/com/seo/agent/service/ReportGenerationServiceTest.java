@@ -123,6 +123,17 @@ class ReportGenerationServiceTest {
     }
 
     @Test
+    void allSectionsFailedMarksReportFailed() {
+        when(primary.generate(anyString())).thenReturn(reply("not-json", "deepseek-flash"));
+        when(backup.generate(anyString())).thenReturn(reply("still-bad", "qwen-plus"));
+
+        ReportResponse response = reportGenerationService.generate(1L, "2026-09", "zh");
+
+        assertThat(response.status()).isEqualTo(ReportStatus.FAILED);
+        assertThat(response.sections()).allMatch(section -> section.status() == SectionStatus.FAILED);
+    }
+
+    @Test
     void timeoutIsTreatedAsFailureAndFallsBack() {
         when(primary.generate(anyString())).thenAnswer(invocation -> {
             Thread.sleep(1500);

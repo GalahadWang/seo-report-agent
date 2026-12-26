@@ -53,6 +53,16 @@ class PromptBuilderTest {
     }
 
     @Test
+    void englishOverviewPromptUsesEnglishTemplate() {
+        String prompt = promptBuilder.build(1L, SEPTEMBER, "en", SectionKey.OVERVIEW);
+
+        assertThat(prompt).contains("Overview");
+        assertThat(prompt).contains("Do not calculate anything");
+        assertThat(prompt).contains("7000");
+        assertThat(prompt).doesNotContain("{{");
+    }
+
+    @Test
     void keywordPromptUsesPreviousUrlFromComputedChanges() {
         String prompt = promptBuilder.build(1L, SEPTEMBER, "zh", SectionKey.KEYWORDS);
 
