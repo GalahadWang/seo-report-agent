@@ -1,3 +1,26 @@
 spring:
   application:
     name: seo-report-agent
+  ai:
+    openai:
+      api-key: ${DEEPSEEK_API_KEY:local-dev-placeholder}
+      base-url: https://api.deepseek.com
+  datasource:
+    url: jdbc:h2:mem:seo;DB_CLOSE_DELAY=-1
+    driver-class-name: org.h2.Driver
+    username: sa
+    password:
+  sql:
+    init:
+      mode: always
+  h2:
+    console:
+      enabled: true
+
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+    default-enum-type-handler: com.baomidou.mybatisplus.core.handlers.MybatisEnumTypeHandler
+  global-config:
+    db-config:
+      id-type: auto
