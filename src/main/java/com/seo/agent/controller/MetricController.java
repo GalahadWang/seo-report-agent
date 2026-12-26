@@ -3,6 +3,7 @@ package com.seo.agent.controller;
 import com.seo.agent.dto.KeywordDiff;
 import com.seo.agent.dto.PeriodComparison;
 import com.seo.agent.dto.Top10Change;
+import com.seo.agent.dto.TrendPoint;
 import com.seo.agent.service.MetricService;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -26,13 +27,15 @@ public class MetricController {
                 metricService.monthOverMonth(clientId, month),
                 metricService.yearOverYear(clientId, month),
                 metricService.top10Changes(clientId, month),
-                metricService.keywordChanges(clientId, month));
+                metricService.keywordChanges(clientId, month),
+                metricService.trend(clientId, month, 12));
     }
 
     public record MetricResponse(
             PeriodComparison monthOverMonth,
             PeriodComparison yearOverYear,
             List<Top10Change> top10Changes,
-            KeywordDiff keywordChanges) {
+            KeywordDiff keywordChanges,
+            List<TrendPoint> trend) {
     }
 }

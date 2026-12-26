@@ -3,6 +3,7 @@ package com.seo.agent.service;
 import com.seo.agent.dto.KeywordDiff;
 import com.seo.agent.dto.PeriodComparison;
 import com.seo.agent.dto.Top10Change;
+import com.seo.agent.dto.TrendPoint;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -26,4 +27,10 @@ public interface MetricService {
      * 丢失：上个月有排名，这个月没有这行或 position 为 null。
      */
     KeywordDiff keywordChanges(Long clientId, LocalDate statMonth);
+
+    /**
+     * 截止到 {@code statMonth} 的最近若干个月，给趋势图用。
+     * 缺月就跳过，不补 0，避免把没数据画成流量归零。
+     */
+    List<TrendPoint> trend(Long clientId, LocalDate statMonth, int months);
 }

@@ -5,6 +5,7 @@ import com.seo.agent.dto.MetricDelta;
 import com.seo.agent.dto.PeriodComparison;
 import com.seo.agent.dto.Top10Change;
 import com.seo.agent.dto.TrackedKeyword;
+import com.seo.agent.dto.TrendPoint;
 import com.seo.agent.entity.KeywordRank;
 import com.seo.agent.entity.MonthlyMetric;
 import com.seo.agent.enums.RankMove;
@@ -101,6 +102,27 @@ public class MetricServiceImpl implements MetricService {
         diff.getGained().sort(byKeyword);
         diff.getLost().sort(byKeyword);
         return diff;
+    }
+
+    @Override
+    public List<TrendPoint> trend(Long clientId, LocalDate statMonth, int months) {
+        if (months <= 0) {
+            throw new IllegalArgumentException("months 必须大于 0");
+        }
+        LocalDate month = firstOfMonth(statMonth);
+        LocalDate fromMonth = month.minusMonths(months - 1L);
+        List<TrendPoint> points = new ArrayList<>();
+        for (MonthlyMetric row : monthlyMetricMapper.findByClientAndMonthRange(clientId, fromMonth, month)) {
+            TrendPoint point = new TrendPoint();
+            point.setMonth(row.getStatMonth());
+            point.setOrganicTraffic(row.getOrganicTraffic());
+            point.setOrganicKeywords(row.getOrganicKeywords());
+            point.setTop10Keywords(row.getTop10Keywords());
+            point.setBacklinks(row.getBacklinks());
+            point.setReferringDomains(row.getReferringDomains());
+            points.add(point);
+        }
+        return points;
     }
 
     private PeriodComparison compare(Long clientId, LocalDate month, LocalDate baselineMonth) {

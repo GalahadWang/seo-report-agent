@@ -43,6 +43,13 @@ class MetricServiceTest {
         assertDropped(changes.get("博客排名因素"), "/blog/guide-c", 5, null);
         assertThat(changes.get("北栈产品介绍").getMove()).isEqualTo(RankMove.UNCHANGED);
         assertThat(changes.get("北栈官网").getMove()).isEqualTo(RankMove.UP);
+
+        var trend = metricService.trend(1L, SEPTEMBER, 12);
+        assertThat(trend).hasSize(12);
+        assertThat(trend.get(0).getMonth()).isEqualTo(LocalDate.of(2025, 10, 1));
+        assertThat(trend.get(0).getOrganicTraffic()).isEqualTo(9800);
+        assertThat(trend.get(11).getMonth()).isEqualTo(SEPTEMBER);
+        assertThat(trend.get(11).getOrganicTraffic()).isEqualTo(7000);
     }
 
     @Test
