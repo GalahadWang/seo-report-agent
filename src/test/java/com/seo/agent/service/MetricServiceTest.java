@@ -1,14 +1,18 @@
 package com.seo.agent.service;
 
+import com.seo.agent.dto.BacklinkDiff;
 import com.seo.agent.dto.KeywordDiff;
+import com.seo.agent.dto.PageTrafficChange;
 import com.seo.agent.dto.PeriodComparison;
 import com.seo.agent.dto.Top10Change;
+import com.seo.agent.enums.EventType;
 import com.seo.agent.enums.RankMove;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -63,6 +67,48 @@ class MetricServiceTest {
                 .collect(Collectors.toMap(Top10Change::getKeyword, Function.identity()));
         assertThat(changes.get("实木家具保养").getMove()).isEqualTo(RankMove.ENTERED);
         assertThat(changes.get("南湾餐桌").getMove()).isEqualTo(RankMove.UP);
+    }
+
+    @Test
+    void clientABlogPagesDropInSeptemberAndEmptyMonthsReturnEmptyLists() {
+        List<PageTrafficChange> changes = metricService.pageTrafficChanges(1L, SEPTEMBER);
+        assertThat(changes).extracting(PageTrafficChange::getUrl)
+                .containsExactly("/blog/guide-a", "/blog/guide-b", "/blog/guide-c", "/", "/product");
+        assertThat(changes.get(0).getBaseline()).isEqualTo(1500);
+        assertThat(changes.get(0).getCurrent()).isEqualTo(400);
+        assertThat(changes.get(0).getChange()).isEqualTo(-1100);
+        assertThat(changes.get(0).getChangeRate()).isEqualByComparingTo("-0.7333");
+        assertThat(changes.get(1).getChange()).isEqualTo(-1050);
+        assertThat(changes.get(2).getChange()).isEqualTo(-850);
+        assertThat(changes.get(3).getChange()).isEqualTo(0);
+        assertThat(changes.get(4).getChange()).isEqualTo(0);
+
+        BacklinkDiff clientABacklinks = metricService.backlinkChanges(1L, SEPTEMBER);
+        assertThat(clientABacklinks.getGained()).isEmpty();
+        assertThat(clientABacklinks.getLost()).isEmpty();
+
+        assertThat(metricService.pageTrafficChanges(1L, LocalDate.of(2026, 7, 1))).isEmpty();
+        BacklinkDiff emptyMonth = metricService.backlinkChanges(1L, LocalDate.of(2026, 7, 1));
+        assertThat(emptyMonth.getGained()).isEmpty();
+        assertThat(emptyMonth.getLost()).isEmpty();
+    }
+
+    @Test
+    void clientBGainsBacklinksAndClientDLosesOne() {
+        BacklinkDiff clientB = metricService.backlinkChanges(2L, SEPTEMBER);
+        assertThat(clientB.getGained()).extracting("sourceDomain")
+                .containsExactly("authority-news.example", "design-review.example");
+        assertThat(clientB.getGained()).extracting("authorityScore").containsExactly(72, 61);
+        assertThat(clientB.getGained()).extracting("targetUrl").containsExactly("/product", "/blog/story");
+        assertThat(clientB.getGained()).allMatch(change -> change.getEventType() == EventType.NEW);
+        assertThat(clientB.getLost()).isEmpty();
+
+        BacklinkDiff clientD = metricService.backlinkChanges(4L, SEPTEMBER);
+        assertThat(clientD.getGained()).isEmpty();
+        assertThat(clientD.getLost()).extracting("sourceDomain").containsExactly("old-forum.example");
+        assertThat(clientD.getLost().get(0).getAuthorityScore()).isEqualTo(12);
+        assertThat(clientD.getLost().get(0).getTargetUrl()).isEqualTo("/tents");
+        assertThat(clientD.getLost().get(0).getEventType()).isEqualTo(EventType.LOST);
     }
 
     @Test

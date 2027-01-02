@@ -1,16 +1,24 @@
 package com.seo.agent.service.impl;
 
+import com.seo.agent.dto.BacklinkChange;
+import com.seo.agent.dto.BacklinkDiff;
 import com.seo.agent.dto.KeywordDiff;
 import com.seo.agent.dto.MetricDelta;
+import com.seo.agent.dto.PageTrafficChange;
 import com.seo.agent.dto.PeriodComparison;
 import com.seo.agent.dto.Top10Change;
 import com.seo.agent.dto.TrackedKeyword;
 import com.seo.agent.dto.TrendPoint;
+import com.seo.agent.entity.BacklinkEvent;
 import com.seo.agent.entity.KeywordRank;
 import com.seo.agent.entity.MonthlyMetric;
+import com.seo.agent.entity.PageTraffic;
+import com.seo.agent.enums.EventType;
 import com.seo.agent.enums.RankMove;
+import com.seo.agent.mapper.BacklinkEventMapper;
 import com.seo.agent.mapper.KeywordRankMapper;
 import com.seo.agent.mapper.MonthlyMetricMapper;
+import com.seo.agent.mapper.PageTrafficMapper;
 import com.seo.agent.service.MetricService;
 import org.springframework.stereotype.Service;
 
@@ -30,10 +38,18 @@ public class MetricServiceImpl implements MetricService {
 
     private final MonthlyMetricMapper monthlyMetricMapper;
     private final KeywordRankMapper keywordRankMapper;
+    private final PageTrafficMapper pageTrafficMapper;
+    private final BacklinkEventMapper backlinkEventMapper;
 
-    public MetricServiceImpl(MonthlyMetricMapper monthlyMetricMapper, KeywordRankMapper keywordRankMapper) {
+    public MetricServiceImpl(
+            MonthlyMetricMapper monthlyMetricMapper,
+            KeywordRankMapper keywordRankMapper,
+            PageTrafficMapper pageTrafficMapper,
+            BacklinkEventMapper backlinkEventMapper) {
         this.monthlyMetricMapper = monthlyMetricMapper;
         this.keywordRankMapper = keywordRankMapper;
+        this.pageTrafficMapper = pageTrafficMapper;
+        this.backlinkEventMapper = backlinkEventMapper;
     }
 
     @Override
@@ -125,6 +141,51 @@ public class MetricServiceImpl implements MetricService {
         return points;
     }
 
+    @Override
+    public List<PageTrafficChange> pageTrafficChanges(Long clientId, LocalDate statMonth) {
+        LocalDate month = firstOfMonth(statMonth);
+        Map<String, Integer> current = byUrl(clientId, month);
+        Map<String, Integer> previous = byUrl(clientId, month.minusMonths(1));
+        if (current.isEmpty() && previous.isEmpty()) {
+            return List.of();
+        }
+
+        List<PageTrafficChange> changes = new ArrayList<>();
+        for (String url : unionUrls(current, previous)) {
+            Integer currentTraffic = current.getOrDefault(url, 0);
+            Integer previousTraffic = previous.getOrDefault(url, 0);
+            PageTrafficChange change = new PageTrafficChange();
+            change.setUrl(url);
+            change.setCurrent(currentTraffic);
+            change.setBaseline(previousTraffic);
+            change.setChange(currentTraffic - previousTraffic);
+            if (previousTraffic != 0) {
+                change.setChangeRate(BigDecimal.valueOf(currentTraffic - previousTraffic)
+                        .divide(BigDecimal.valueOf(previousTraffic), 4, RoundingMode.HALF_UP));
+            }
+            changes.add(change);
+        }
+        changes.sort(Comparator
+                .comparing(PageTrafficChange::getChange)
+                .thenComparing(PageTrafficChange::getUrl));
+        return changes;
+    }
+
+    @Override
+    public BacklinkDiff backlinkChanges(Long clientId, LocalDate statMonth) {
+        LocalDate month = firstOfMonth(statMonth);
+        BacklinkDiff diff = new BacklinkDiff();
+        for (BacklinkEvent event : backlinkEventMapper.findByClientAndMonth(clientId, month)) {
+            BacklinkChange change = toBacklinkChange(event);
+            if (event.getEventType() == EventType.NEW) {
+                diff.getGained().add(change);
+            } else if (event.getEventType() == EventType.LOST) {
+                diff.getLost().add(change);
+            }
+        }
+        return diff;
+    }
+
     private PeriodComparison compare(Long clientId, LocalDate month, LocalDate baselineMonth) {
         MonthlyMetric current = requiredMetric(clientId, month);
         MonthlyMetric baseline = requiredMetric(clientId, baselineMonth);
@@ -155,6 +216,33 @@ public class MetricServiceImpl implements MetricService {
             rows.put(row.getKeyword(), row);
         }
         return rows;
+    }
+
+    private Map<String, Integer> byUrl(Long clientId, LocalDate statMonth) {
+        Map<String, Integer> rows = new HashMap<>();
+        for (PageTraffic row : pageTrafficMapper.findByClientAndMonth(clientId, statMonth)) {
+            rows.put(row.getUrl(), row.getTraffic());
+        }
+        return rows;
+    }
+
+    private static List<String> unionUrls(Map<String, Integer> current, Map<String, Integer> previous) {
+        List<String> urls = new ArrayList<>(current.keySet());
+        for (String url : previous.keySet()) {
+            if (!current.containsKey(url)) {
+                urls.add(url);
+            }
+        }
+        return urls;
+    }
+
+    private static BacklinkChange toBacklinkChange(BacklinkEvent event) {
+        BacklinkChange change = new BacklinkChange();
+        change.setSourceDomain(event.getSourceDomain());
+        change.setAuthorityScore(event.getAuthorityScore());
+        change.setTargetUrl(event.getTargetUrl());
+        change.setEventType(event.getEventType());
+        return change;
     }
 
     private static MetricDelta delta(Integer current, Integer baseline) {
