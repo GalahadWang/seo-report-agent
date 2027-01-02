@@ -1,9 +1,10 @@
-"""Run five evaluation questions against a live Python Agent."""
+"""Run evaluation questions against a live Python Agent."""
 
 from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 import urllib.error
 import urllib.request
@@ -11,6 +12,7 @@ from typing import Any
 
 
 AGENT_URL = os.environ.get("AGENT_URL", "http://localhost:8000").rstrip("/")
+JAVA_URL = os.environ.get("JAVA_URL", "http://localhost:8080").rstrip("/")
 
 CASES = [
     {
@@ -58,26 +60,53 @@ CASES = [
         "pending_tool": "generate_monthly_report",
         "reject_after": True,
     },
+    {
+        "id": 6,
+        "question": "帮客户 1 生成 2026-09 的月报",
+        "required_all": [],
+        "required_any": [],
+        "expect_status": "needs_confirmation",
+        "pending_tool": "generate_monthly_report",
+        "approve_after": True,
+    },
 ]
 
 
-def post(path: str, payload: dict[str, Any]) -> dict[str, Any]:
-    request = urllib.request.Request(
-        f"{AGENT_URL}{path}",
-        data=json.dumps(payload).encode("utf-8"),
-        headers={"Content-Type": "application/json"},
-        method="POST",
-    )
+def request_json(method: str, url: str, payload: dict[str, Any] | None = None) -> dict[str, Any]:
+    data = None if payload is None else json.dumps(payload).encode("utf-8")
+    headers = {"Content-Type": "application/json"} if payload is not None else {}
+    request = urllib.request.Request(url, data=data, headers=headers, method=method)
     try:
         with urllib.request.urlopen(request, timeout=180) as response:
             return json.loads(response.read().decode("utf-8"))
     except urllib.error.HTTPError as exc:
         body = exc.read().decode("utf-8", errors="replace")
-        raise RuntimeError(f"{path} failed: HTTP {exc.code} {body}") from exc
+        raise RuntimeError(f"{method} {url} failed: HTTP {exc.code} {body}") from exc
+
+
+def post(path: str, payload: dict[str, Any]) -> dict[str, Any]:
+    return request_json("POST", f"{AGENT_URL}{path}", payload)
 
 
 def called_tools(result: dict[str, Any]) -> list[str]:
     return [step.get("tool") for step in result.get("steps") or [] if step.get("tool")]
+
+
+def tool_summary(result: dict[str, Any], tool_name: str) -> str:
+    for step in result.get("steps") or []:
+        if step.get("tool") == tool_name:
+            return str(step.get("result_summary") or "")
+    return ""
+
+
+def report_id_from_summary(summary: str) -> int | None:
+    match = re.search(r'"id"\s*:\s*(\d+)', summary)
+    if match:
+        return int(match.group(1))
+    match = re.search(r"报告 ID[：:]\s*(\d+)", summary)
+    if match:
+        return int(match.group(1))
+    return None
 
 
 def evaluate(case: dict[str, Any], result: dict[str, Any]) -> tuple[bool, list[str]]:
@@ -102,6 +131,58 @@ def evaluate(case: dict[str, Any], result: dict[str, Any]) -> tuple[bool, list[s
     return (not reasons, reasons)
 
 
+def confirm_reject(result: dict[str, Any]) -> tuple[bool, list[str], dict[str, Any]]:
+    rejected = post(
+        "/confirm",
+        {
+            "thread_id": result["thread_id"],
+            "decision": "reject",
+            "message": "评测脚本拒绝生成月报，避免写入数据库。",
+        },
+    )
+    reasons: list[str] = []
+    if rejected.get("status") != "completed":
+        reasons.append(f"reject status={rejected.get('status')}, expected completed")
+    summary = tool_summary(rejected, "generate_monthly_report")
+    if "rejected" not in summary.lower() and "拒绝" not in (rejected.get("answer") or ""):
+        reasons.append("reject did not cancel generate_monthly_report")
+    if report_id_from_summary(summary) is not None:
+        reasons.append("reject still returned a report id")
+    return (not reasons, reasons, rejected)
+
+
+def confirm_approve(result: dict[str, Any]) -> tuple[bool, list[str], dict[str, Any]]:
+    approved = post(
+        "/confirm",
+        {
+            "thread_id": result["thread_id"],
+            "decision": "approve",
+        },
+    )
+    reasons: list[str] = []
+    if approved.get("status") != "completed":
+        reasons.append(f"approve status={approved.get('status')}, expected completed")
+    tools = called_tools(approved)
+    if "generate_monthly_report" not in tools:
+        reasons.append("approve did not execute generate_monthly_report")
+    summary = tool_summary(approved, "generate_monthly_report")
+    report_id = report_id_from_summary(summary) or report_id_from_summary(approved.get("answer") or "")
+    if report_id is None:
+        reasons.append("approve response did not include a report id")
+        return (False, reasons, approved)
+    try:
+        report = request_json("GET", f"{JAVA_URL}/api/reports/{report_id}")
+    except RuntimeError as exc:
+        reasons.append(str(exc))
+        return (False, reasons, approved)
+    if report.get("id") != report_id:
+        reasons.append(f"GET /api/reports/{report_id} returned id={report.get('id')}")
+    if report.get("clientId") != 1:
+        reasons.append(f"saved report clientId={report.get('clientId')}, expected 1")
+    approved["saved_report_id"] = report_id
+    return (not reasons, reasons, approved)
+
+
 def main() -> int:
     passed = 0
     print(f"Evaluating {len(CASES)} questions against {AGENT_URL}")
@@ -115,19 +196,23 @@ def main() -> int:
         if result.get("pending_actions"):
             pending = [item.get("tool") for item in result["pending_actions"]]
             print("  pending:", ", ".join(pending))
-        print("  pass:" , "yes" if ok else "no")
+        if ok and case.get("reject_after") and result.get("status") == "needs_confirmation":
+            reject_ok, reject_reasons, rejected = confirm_reject(result)
+            print("  reject status:", rejected.get("status"))
+            if not reject_ok:
+                ok = False
+                reasons.extend(reject_reasons)
+        if ok and case.get("approve_after") and result.get("status") == "needs_confirmation":
+            approve_ok, approve_reasons, approved = confirm_approve(result)
+            print("  approve status:", approved.get("status"))
+            if approved.get("saved_report_id") is not None:
+                print("  saved report id:", approved["saved_report_id"])
+            if not approve_ok:
+                ok = False
+                reasons.extend(approve_reasons)
+        print("  pass:", "yes" if ok else "no")
         if reasons:
             print("  reasons:", "; ".join(reasons))
-        if case.get("reject_after") and result.get("status") == "needs_confirmation":
-            rejected = post(
-                "/confirm",
-                {
-                    "thread_id": result["thread_id"],
-                    "decision": "reject",
-                    "message": "评测脚本拒绝生成月报，避免写入数据库。",
-                },
-            )
-            print("  reject status:", rejected.get("status"))
         if ok:
             passed += 1
     print(f"\n{passed}/{len(CASES)} passed")
