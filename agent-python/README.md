@@ -112,6 +112,8 @@ A shortened `/ask` response looks like this:
 }
 ```
 
+Prompt changes and the before/after answers are recorded in [`docs/prompt-iterations.md`](docs/prompt-iterations.md).
+
 ## Why monthly-report generation needs confirmation
 
 `generate_monthly_report` is the only MCP tool that writes to the database. It also calls the report workflow, which is slower and more expensive than a read-only query. The agent therefore pauses before that tool runs. A person must approve or reject it through `/confirm`.
@@ -252,6 +254,8 @@ curl -X POST http://localhost:8000/confirm \
 }
 ```
 
+
+提示词改动和前后对比见 [`docs/prompt-iterations.md`](docs/prompt-iterations.md)。
 
 ## 为什么生成月报要人工确认
 
