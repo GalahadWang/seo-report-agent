@@ -1,3 +1,205 @@
+# SEO Monthly Report Service
+
+A locally runnable SEO monthly-report service. The fixed monthly-report path is an LLM workflow: code first calculates month-over-month, year-over-year, ranking changes, and trends, then the model writes each section. Numbers are never left to the model.
+
+If no API key is set, the service falls back to mock mode and returns fixed sample text so the generation flow can still run.
+
+## Architecture and call chain
+
+The fixed monthly-report path follows this LLM workflow:
+
+```
+POST /api/reports/generate
+  -> ReportController
+  -> ReportGenerationService
+       -> MetricService          month-over-month, year-over-year, top-10 changes, keyword gains/losses, 12-month trend
+       -> report table           insert PENDING and save metricsJson
+       -> report-section pool    four sections in parallel
+            -> PromptBuilder     fill the template by language and section
+            -> ModelRouter       pick the primary model; fall back if it fails
+            -> model-call pool   call the model; orTimeout lives on this layer
+            -> SectionOutputParser / SectionDraftValidator
+            -> report_section    record model name, retry count, latency, and status
+       -> summarize report status SUCCESS / PARTIAL / FAILED
+GET /api/reports/{id}
+  -> load the report and its four sections
+```
+
+Other endpoints:
+
+- `GET /metrics?clientId=1&month=2026-09-01`: returns only the numbers calculated by code. No model call.
+- `GET /api/reports/{id}` returns `metrics` as an object and section `highlights` as a list of strings. The database still stores both as JSON strings.
+
+Model routing:
+
+- Chinese: DeepSeek `deepseek-flash`
+- English: Claude first; if no Claude key is set, use the backup model
+- `SEO_REPORT_MOCK=true`, or all three keys empty: use `MockReportModelClient`
+
+## Thread-pool design
+
+Section tasks and model calls use two pools. The sizes live under `seo.report` in `application.yaml`.
+
+| Pool | Thread-name prefix | Core / max / queue | Purpose |
+|---|---|---|---|
+| `reportSectionExecutor` | `report-section-` | 4 / 8 / 16 | Runs section tasks only |
+| `modelCallExecutor` | `model-call-` | 16 / 16 / 32 | Runs model calls only; `orTimeout` is applied here |
+
+Both pools use `CallerRunsPolicy`: when the queue is full, the submitting thread runs the task itself. That creates backpressure instead of dropping work.
+
+Why split them: a section thread submits a model call and then waits. If both kinds of work shared one pool, every thread could be waiting while the calls they need sit in the queue with no thread left to run them. That is thread starvation.
+
+The model-call pool uses core = max = 16 because `orTimeout` does not cancel the underlying call. After a timeout the old call still occupies a thread, so retry and fallback must get a thread immediately instead of waiting in the queue.
+
+## Timeout, retry, and fallback
+
+The default timeout for one model call is 20 seconds, configured by `seo.report.section-timeout-ms`.
+
+Each section follows this order:
+
+1. Call the primary model, then parse and validate the JSON
+2. On failure (timeout, call error, or invalid output), retry the same model once
+3. If it still fails, and a backup model is available and is not the same as the primary, switch to the backup
+4. If that also fails, mark the section `FAILED`. Other sections continue independently
+
+`CompletableFuture.orTimeout` only fails the waiting Future. It does not interrupt the underlying HTTP request. DeepSeek, Claude, and the backup client therefore also set a 20-second HTTP timeout, and the HTTP client is what actually ends the request. `orTimeout` covers mock mode, or the case where the client timeout does not fire, so the caller stops waiting.
+
+Report status:
+
+- All four sections succeed: `SUCCESS`
+- Some succeed and some fail: `PARTIAL`
+- All fail: `FAILED`
+
+Mock mode does not fall back. If the primary model is already the backup model, it does not switch again.
+
+Each section records the model actually used, the retry count, latency, and status, so you can later check whether a retry or fallback happened.
+
+## How to run
+
+Java 21 is required. The project includes the Maven Wrapper.
+
+```bash
+./mvnw test
+./mvnw spring-boot:run
+```
+
+If no key is set, start the app as-is. Routing will use mock.
+
+Generate a Chinese monthly report:
+
+```bash
+curl -X POST http://localhost:8080/api/reports/generate \
+  -H 'Content-Type: application/json' \
+  -d '{"clientId":1,"month":"2026-09","language":"zh"}'
+```
+
+Then query it with the returned `id`:
+
+```bash
+curl http://localhost:8080/api/reports/1
+```
+
+In the sample data, client 1 (北栈科技 / Beizhan Tech) drops from 10000 to 7000 organic visits in 2026-09. The H2 console is at `http://localhost:8080/h2-console`. The JDBC URL is `jdbc:h2:mem:seo`.
+
+Force mock:
+
+```bash
+SEO_REPORT_MOCK=true ./mvnw spring-boot:run
+```
+
+## How to configure keys
+
+Keys are read only from environment variables. Do not put them in the repository.
+
+| Environment variable | Purpose |
+|---|---|
+| `DEEPSEEK_API_KEY` | Primary model for Chinese reports |
+| `CLAUDE_API_KEY` | Optional model for English reports |
+| `BACKUP_API_KEY` | OpenAI-compatible backup model, defaulting to Qwen |
+| `SEO_REPORT_MOCK` | When `true`, real models are not called |
+
+Optional overrides:
+
+- `CLAUDE_BASE_URL`, `CLAUDE_MODEL`
+- `BACKUP_BASE_URL`, `BACKUP_MODEL`
+
+`application.yaml` still keeps `spring.ai.openai.api-key`. The OpenAI starter needs it at startup. Business calls do not use that auto-created client. If `DEEPSEEK_API_KEY` is unset, this field uses a placeholder so the app can start locally.
+
+## MCP tools
+
+The service also exposes an MCP endpoint for clients such as Cursor and Dify. The protocol is Streamable HTTP (MCP 2025-03-26), and the endpoint is `/mcp`. `/metrics` and `/api/reports` stay unchanged.
+
+All tools are read-only except `generate_monthly_report`, which writes to the database. Every tool description says that the numbers are calculated by the system and should be quoted as-is, not recalculated. If the client does not exist or the month is not `yyyy-MM`, the tool returns an error message and does not throw. Each call logs the tool name, parameters, and duration.
+
+| Tool | What it does | Parameters |
+|---|---|---|
+| `list_clients` | List client ID, name, and report language | none |
+| `get_month_over_month` | Month-over-month comparison | `clientId`, `month` (`yyyy-MM`) |
+| `get_year_over_year` | Year-over-year comparison | `clientId`, `month` (`yyyy-MM`) |
+| `get_top10_changes` | Top-10 keyword changes | `clientId`, `month` (`yyyy-MM`) |
+| `get_keyword_changes` | Gained and lost keywords | `clientId`, `month` (`yyyy-MM`) |
+| `get_traffic_trend` | Recent monthly trend, default 12 months | `clientId`, `month` (`yyyy-MM`), optional `months` |
+| `get_page_traffic_changes` | Per-URL traffic change, sorted by drop | `clientId`, `month` (`yyyy-MM`) |
+| `get_backlink_changes` | New and lost backlinks | `clientId`, `month` (`yyyy-MM`) |
+| `generate_monthly_report` | Generate a full monthly report | `clientId`, `month` (`yyyy-MM`), optional `language` |
+
+Months with no page-traffic or backlink-event data return empty lists.
+
+### Two entry points
+
+```
+                    ┌─────────────────────────────────────┐
+  CRM / curl  ───►  │ Fixed path: LLM workflow            │
+                    │ POST /api/reports/generate          │
+                    │ GET  /api/reports/{id}              │
+                    │ GET  /metrics                       │
+                    └─────────────────┬───────────────────┘
+                                      │
+                                      ▼
+                               MetricService
+                               ReportGenerationService
+                                      ▲
+                                      │
+                    ┌─────────────────┴───────────────────┐
+  Cursor / Dify ─►  │ MCP: POST /mcp                      │
+                    │ list_clients / get_* / generate_*   │
+                    └─────────────────────────────────────┘
+```
+
+The fixed path generates a full monthly report in one request. MCP lets a client choose tools for the question: check month-over-month first, then pages and backlinks, and generate a report only if needed.
+
+### Connect from Cursor
+
+Start the service first:
+
+```bash
+./mvnw spring-boot:run
+```
+
+The project already includes `.cursor/mcp.json`. To use a global config instead, write `~/.cursor/mcp.json`:
+
+```json
+{
+  "mcpServers": {
+    "seo-report": {
+      "url": "http://localhost:8080/mcp"
+    }
+  }
+}
+```
+
+MCP is not under Settings. Open **Customize** in the left sidebar, then click **MCPs**. If Customize is not in the sidebar, press `Cmd+Shift+P` and run **Open Customize**. Confirm that `seo-report` is connected and shows 9 tools.
+
+Then start a new chat and ask:
+
+> Why did traffic drop for client 1 in 2026-09?
+
+MCP only returns numbers calculated by the system. The Agent in Cursor chooses the tools and writes the explanation from those values. A reasonable call order is `list_clients` → `get_month_over_month` → `get_page_traffic_changes` → `get_top10_changes` / `get_keyword_changes`, then year-over-year, trend, and backlinks if needed.
+
+In the sample data, client 1 drops from 10000 to 7000 visits that month. `/blog/guide-a`, `/blog/guide-b`, and `/blog/guide-c` decline, and the matching blog keywords leave the top 10. Client 1 has no backlink gains or losses that month. The Agent may also create a Canvas analysis page. That page is a Cursor presentation feature, not an MCP tool result.
+
+---
+
 # SEO 月报生成服务
 
 本地可运行的 SEO 月报服务。固定流程的月报是一条 LLM 工作流：代码先算出环比、同比、排名变化和趋势，再让模型按章节写文字。数字不交给模型计算。
