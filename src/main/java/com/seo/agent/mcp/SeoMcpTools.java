@@ -4,7 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.seo.agent.dto.BacklinkDiff;
 import com.seo.agent.dto.ClientSummary;
 import com.seo.agent.dto.KeywordDiff;
-import com.seo.agent.dto.PageTrafficChange;
+import com.seo.agent.dto.PageTrafficChanges;
 import com.seo.agent.dto.PeriodComparison;
 import com.seo.agent.dto.ReportResponse;
 import com.seo.agent.dto.Top10Change;
@@ -135,7 +135,7 @@ public class SeoMcpTools {
         });
     }
 
-    @Tool(name = "get_page_traffic_changes", description = "对比指定客户某月和上个月每个 URL 的流量，返回变化值和变化率，按跌幅从大到小排序。参数 clientId 是客户 ID，month 格式 yyyy-MM。没有页面流量数据时返回空列表。" + NUMBER_NOTE)
+    @Tool(name = "get_page_traffic_changes", description = "对比指定客户某月和上个月每个 URL 的流量，返回 pages 列表（变化值和变化率，按跌幅从大到小排序），以及 totalPageChange、siteTrafficChange、coverageRate。coverageRate = totalPageChange / siteTrafficChange，保留 4 位小数；siteTrafficChange 为 0 时是 null。参数 clientId 是客户 ID，month 格式 yyyy-MM。没有页面流量数据时 pages 为空列表。" + NUMBER_NOTE)
     public Object getPageTrafficChanges(
             @ToolParam(description = "客户 ID") Long clientId,
             @ToolParam(description = "月份，格式 yyyy-MM") String month) {
@@ -144,7 +144,7 @@ public class SeoMcpTools {
             if (query.error() != null) {
                 return query.error();
             }
-            List<PageTrafficChange> changes = metricService.pageTrafficChanges(clientId, query.statMonth());
+            PageTrafficChanges changes = metricService.pageTrafficChanges(clientId, query.statMonth());
             return changes;
         });
     }

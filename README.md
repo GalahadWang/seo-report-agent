@@ -198,6 +198,10 @@ MCP only returns numbers calculated by the system. The Agent in Cursor chooses t
 
 In the sample data, client 1 drops from 10000 to 7000 visits that month. `/blog/guide-a`, `/blog/guide-b`, and `/blog/guide-c` decline, and the matching blog keywords leave the top 10. Client 1 has no backlink gains or losses that month. The Agent may also create a Canvas analysis page. That page is a Cursor presentation feature, not an MCP tool result.
 
+## Python Agent
+
+The repository also includes a local Python agent in [`agent-python/`](agent-python/). It calls the same MCP tools, answers in the language of the question, and pauses for confirmation before `generate_monthly_report`. See [`agent-python/README.md`](agent-python/README.md) for startup and a sample `/ask` request.
+
 ---
 
 # SEO 月报生成服务
@@ -399,3 +403,8 @@ MCP 不在 Settings 里。打开左侧边栏的 **Customize**，再点 **MCPs**�
 MCP 只返回系统算好的数字。Cursor 里的 Agent 负责选工具、根据返回值写原因。合理的调用顺序是：`list_clients` → `get_month_over_month` → `get_page_traffic_changes` → `get_top10_changes` / `get_keyword_changes`，必要时再看同比、趋势和外链。
 
 示例数据里，客户 1 当月流量从 10000 降到 7000。`/blog/guide-a`、`/blog/guide-b`、`/blog/guide-c` 下跌，对应博客词掉出前 10。客户 1 这个月没有外链增减。Agent 还可能另外生成一份 Canvas 分析页，那是 Cursor 的展示能力，不是 MCP 工具的返回值。
+
+## Python Agent
+
+仓库里还有一个本地 Python Agent，目录是 [`agent-python/`](agent-python/)。它调用同一套 MCP 工具，按提问语言回答，并在 `generate_monthly_report` 前暂停等待确认。启动方式和 `/ask` 示例见 [`agent-python/README.md`](agent-python/README.md)。
+

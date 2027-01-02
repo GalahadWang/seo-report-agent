@@ -4,6 +4,7 @@ import com.seo.agent.dto.BacklinkDiff;
 import com.seo.agent.dto.ClientSummary;
 import com.seo.agent.dto.KeywordDiff;
 import com.seo.agent.dto.PageTrafficChange;
+import com.seo.agent.dto.PageTrafficChanges;
 import com.seo.agent.dto.PeriodComparison;
 import com.seo.agent.dto.ReportResponse;
 import com.seo.agent.dto.Top10Change;
@@ -92,9 +93,12 @@ class SeoMcpToolsTest {
         PeriodComparison monthOverMonth = (PeriodComparison) seoMcpTools.getMonthOverMonth(1L, "2026-09");
         assertThat(monthOverMonth.getOrganicTraffic().getCurrent()).isEqualTo(7000);
 
-        List<PageTrafficChange> pageChanges = (List<PageTrafficChange>) seoMcpTools.getPageTrafficChanges(1L, "2026-09");
-        assertThat(pageChanges.get(0).getUrl()).startsWith("/blog");
-        assertThat(pageChanges.get(0).getChange()).isNegative();
+        PageTrafficChanges pageChanges = (PageTrafficChanges) seoMcpTools.getPageTrafficChanges(1L, "2026-09");
+        assertThat(pageChanges.getPages().get(0).getUrl()).startsWith("/blog");
+        assertThat(pageChanges.getPages().get(0).getChange()).isNegative();
+        assertThat(pageChanges.getTotalPageChange()).isEqualTo(-3000);
+        assertThat(pageChanges.getSiteTrafficChange()).isEqualTo(-3000);
+        assertThat(pageChanges.getCoverageRate()).isEqualByComparingTo("1.0000");
 
         ReportResponse report = (ReportResponse) seoMcpTools.generateMonthlyReport(1L, "2026-09", "zh");
         assertThat(report.status()).isEqualTo(ReportStatus.SUCCESS);
