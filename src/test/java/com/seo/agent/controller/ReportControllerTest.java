@@ -41,9 +41,10 @@ class ReportControllerTest {
                 .andExpect(jsonPath("$.status").value("SUCCESS"))
                 .andExpect(jsonPath("$.clientId").value(1))
                 .andExpect(jsonPath("$.language").value("zh"))
-                .andExpect(jsonPath("$.metricsJson").value(org.hamcrest.Matchers.containsString("7000")))
+                .andExpect(jsonPath("$.metrics.monthOverMonth.organicTraffic.current").value(7000))
                 .andExpect(jsonPath("$.sections", hasSize(4)))
                 .andExpect(jsonPath("$.sections[0].modelName").value("mock"))
+                .andExpect(jsonPath("$.sections[0].highlights[0]").value("mock"))
                 .andReturn();
 
         JsonNode body = jsonMapper.readTree(created.getResponse().getContentAsString());

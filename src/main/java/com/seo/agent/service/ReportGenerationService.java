@@ -26,6 +26,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
+import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.time.LocalDate;
@@ -265,13 +266,13 @@ public class ReportGenerationService {
         return ReportStatus.PARTIAL;
     }
 
-    private static ReportResponse toResponse(Report report, List<ReportSection> sections) {
+    private ReportResponse toResponse(Report report, List<ReportSection> sections) {
         List<ReportResponse.SectionResponse> sectionResponses = sections.stream()
                 .map(section -> new ReportResponse.SectionResponse(
                         section.getSectionKey(),
                         section.getTitle(),
                         section.getContent(),
-                        section.getHighlightsJson(),
+                        parseHighlights(section.getHighlightsJson()),
                         section.getModelName(),
                         section.getRetryCount(),
                         section.getLatencyMs(),
@@ -283,9 +284,24 @@ public class ReportGenerationService {
                 report.getStatMonth(),
                 report.getLanguage(),
                 report.getStatus(),
-                report.getMetricsJson(),
+                parseMetrics(report.getMetricsJson()),
                 report.getCreatedAt(),
                 sectionResponses);
+    }
+
+    private Object parseMetrics(String metricsJson) {
+        if (metricsJson == null || metricsJson.isBlank()) {
+            return null;
+        }
+        return jsonMapper.readValue(metricsJson, Object.class);
+    }
+
+    private List<String> parseHighlights(String highlightsJson) {
+        if (highlightsJson == null || highlightsJson.isBlank()) {
+            return List.of();
+        }
+        return jsonMapper.readValue(highlightsJson, new TypeReference<List<String>>() {
+        });
     }
 
     static LocalDate parseMonth(String month) {

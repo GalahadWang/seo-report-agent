@@ -13,6 +13,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -59,11 +61,13 @@ class ReportGenerationServiceTest {
         ReportResponse response = reportGenerationService.generate(1L, "2026-09", "zh");
 
         assertThat(response.status()).isEqualTo(ReportStatus.SUCCESS);
-        assertThat(response.metricsJson()).contains("7000");
+        assertThat(response.metrics()).isInstanceOf(Map.class);
+        assertThat(response.metrics().toString()).contains("7000");
         assertThat(response.sections()).hasSize(4);
         assertThat(response.sections()).allMatch(section -> section.status() == SectionStatus.SUCCESS);
         assertThat(response.sections()).allMatch(section -> "deepseek-flash".equals(section.modelName()));
         assertThat(response.sections()).allMatch(section -> section.retryCount() == 0);
+        assertThat(response.sections()).allMatch(section -> section.highlights().equals(List.of("要点")));
 
         ReportResponse loaded = reportGenerationService.get(response.id());
         assertThat(loaded.status()).isEqualTo(ReportStatus.SUCCESS);

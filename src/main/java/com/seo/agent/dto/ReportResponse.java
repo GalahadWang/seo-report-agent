@@ -14,7 +14,7 @@ public record ReportResponse(
         LocalDate statMonth,
         String language,
         ReportStatus status,
-        String metricsJson,
+        Object metrics,
         LocalDateTime createdAt,
         List<SectionResponse> sections) {
 
@@ -22,7 +22,7 @@ public record ReportResponse(
             SectionKey sectionKey,
             String title,
             String content,
-            String highlightsJson,
+            List<String> highlights,
             String modelName,
             Integer retryCount,
             Long latencyMs,
