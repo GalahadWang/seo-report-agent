@@ -1,0 +1,7 @@
+{
+  "mcpServers": {
+    "seo-report": {
+      "url": "http://localhost:8080/mcp"
+    }
+  }
+}

@@ -28,6 +28,7 @@ GET /api/reports/{id}
 其他接口：
 
 - `GET /metrics?clientId=1&month=2026-09-01`：只返回代码算出的指标，不调模型。
+- `GET /api/reports/{id}` 返回的 `metrics` 是对象，章节里的 `highlights` 是字符串列表。库里仍按 JSON 字符串保存。
 
 模型路由：
 
@@ -175,7 +176,7 @@ key 只从环境变量读取，不要写进仓库。
 ./mvnw spring-boot:run
 ```
 
-在项目里创建 `.cursor/mcp.json`，或写到 `~/.cursor/mcp.json`：
+项目里已经有 `.cursor/mcp.json`。如果要改到全局，也可以写到 `~/.cursor/mcp.json`：
 
 ```json
 {
@@ -187,8 +188,12 @@ key 只从环境变量读取，不要写进仓库。
 }
 ```
 
-保存后打开 Cursor Settings → MCP，确认 `seo-report` 已连接，并能看到上面 9 个工具。然后可以问：
+MCP 不在 Settings 里。打开左侧边栏的 **Customize**，再点 **MCPs**。如果侧边栏没有 Customize，按 `Cmd+Shift+P`，执行 **Open Customize**。确认 `seo-report` 已连接，并且显示 9 个工具。
+
+然后新开一轮对话，问：
 
 > 客户 1 在 2026-09 流量为什么下降
 
-合理的调用顺序是：`list_clients` → `get_month_over_month` → `get_page_traffic_changes` → `get_top10_changes` / `get_keyword_changes`。示例数据里客户 1 当月流量从 10000 降到 7000，`/blog/guide-a`、`/blog/guide-b`、`/blog/guide-c` 下跌，对应博客词掉出前 10。客户 1 这个月没有外链增减。
+MCP 只返回系统算好的数字。Cursor 里的 Agent 负责选工具、根据返回值写原因。合理的调用顺序是：`list_clients` → `get_month_over_month` → `get_page_traffic_changes` → `get_top10_changes` / `get_keyword_changes`，必要时再看同比、趋势和外链。
+
+示例数据里，客户 1 当月流量从 10000 降到 7000。`/blog/guide-a`、`/blog/guide-b`、`/blog/guide-c` 下跌，对应博客词掉出前 10。客户 1 这个月没有外链增减。Agent 还可能另外生成一份 Canvas 分析页，那是 Cursor 的展示能力，不是 MCP 工具的返回值。
