@@ -1,0 +1,9 @@
+langchain>=1.4.0
+langgraph>=1.0.0
+langchain-mcp-adapters
+langchain-openai
+fastapi
+uvicorn
+# Newer cryptography releases have no Intel Mac wheel for this Python, and this machine has no Rust toolchain.
+cryptography==46.0.7
+

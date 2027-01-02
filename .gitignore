@@ -37,3 +37,9 @@ build/
 application-local.yml
 
 application-local.properties
+
+### Python Agent ###
+agent-python/.venv/
+agent-python/**/__pycache__/
+*.pyc
+
