@@ -3,6 +3,7 @@ package com.seo.agent.service;
 import com.seo.agent.dto.BacklinkDiff;
 import com.seo.agent.dto.KeywordDiff;
 import com.seo.agent.dto.PageTrafficChange;
+import com.seo.agent.dto.PageTrafficChanges;
 import com.seo.agent.dto.PeriodComparison;
 import com.seo.agent.dto.Top10Change;
 import com.seo.agent.enums.EventType;
@@ -71,7 +72,8 @@ class MetricServiceTest {
 
     @Test
     void clientABlogPagesDropInSeptemberAndEmptyMonthsReturnEmptyLists() {
-        List<PageTrafficChange> changes = metricService.pageTrafficChanges(1L, SEPTEMBER);
+        PageTrafficChanges pageChanges = metricService.pageTrafficChanges(1L, SEPTEMBER);
+        List<PageTrafficChange> changes = pageChanges.getPages();
         assertThat(changes).extracting(PageTrafficChange::getUrl)
                 .containsExactly("/blog/guide-a", "/blog/guide-b", "/blog/guide-c", "/", "/product");
         assertThat(changes.get(0).getBaseline()).isEqualTo(1500);
@@ -82,12 +84,17 @@ class MetricServiceTest {
         assertThat(changes.get(2).getChange()).isEqualTo(-850);
         assertThat(changes.get(3).getChange()).isEqualTo(0);
         assertThat(changes.get(4).getChange()).isEqualTo(0);
+        assertThat(pageChanges.getTotalPageChange()).isEqualTo(-3000);
+        assertThat(pageChanges.getSiteTrafficChange()).isEqualTo(-3000);
+        assertThat(pageChanges.getCoverageRate()).isEqualByComparingTo("1.0000");
 
         BacklinkDiff clientABacklinks = metricService.backlinkChanges(1L, SEPTEMBER);
         assertThat(clientABacklinks.getGained()).isEmpty();
         assertThat(clientABacklinks.getLost()).isEmpty();
 
-        assertThat(metricService.pageTrafficChanges(1L, LocalDate.of(2026, 7, 1))).isEmpty();
+        PageTrafficChanges emptyPages = metricService.pageTrafficChanges(1L, LocalDate.of(2026, 7, 1));
+        assertThat(emptyPages.getPages()).isEmpty();
+        assertThat(emptyPages.getTotalPageChange()).isEqualTo(0);
         BacklinkDiff emptyMonth = metricService.backlinkChanges(1L, LocalDate.of(2026, 7, 1));
         assertThat(emptyMonth.getGained()).isEmpty();
         assertThat(emptyMonth.getLost()).isEmpty();

@@ -5,6 +5,7 @@ import com.seo.agent.dto.BacklinkDiff;
 import com.seo.agent.dto.KeywordDiff;
 import com.seo.agent.dto.MetricDelta;
 import com.seo.agent.dto.PageTrafficChange;
+import com.seo.agent.dto.PageTrafficChanges;
 import com.seo.agent.dto.PeriodComparison;
 import com.seo.agent.dto.Top10Change;
 import com.seo.agent.dto.TrackedKeyword;
@@ -142,33 +143,47 @@ public class MetricServiceImpl implements MetricService {
     }
 
     @Override
-    public List<PageTrafficChange> pageTrafficChanges(Long clientId, LocalDate statMonth) {
+    public PageTrafficChanges pageTrafficChanges(Long clientId, LocalDate statMonth) {
         LocalDate month = firstOfMonth(statMonth);
         Map<String, Integer> current = byUrl(clientId, month);
         Map<String, Integer> previous = byUrl(clientId, month.minusMonths(1));
-        if (current.isEmpty() && previous.isEmpty()) {
-            return List.of();
+
+        List<PageTrafficChange> pages = new ArrayList<>();
+        int totalPageChange = 0;
+        if (!current.isEmpty() || !previous.isEmpty()) {
+            for (String url : unionUrls(current, previous)) {
+                Integer currentTraffic = current.getOrDefault(url, 0);
+                Integer previousTraffic = previous.getOrDefault(url, 0);
+                PageTrafficChange change = new PageTrafficChange();
+                change.setUrl(url);
+                change.setCurrent(currentTraffic);
+                change.setBaseline(previousTraffic);
+                change.setChange(currentTraffic - previousTraffic);
+                if (previousTraffic != 0) {
+                    change.setChangeRate(BigDecimal.valueOf(currentTraffic - previousTraffic)
+                            .divide(BigDecimal.valueOf(previousTraffic), 4, RoundingMode.HALF_UP));
+                }
+                pages.add(change);
+                totalPageChange += change.getChange();
+            }
+            pages.sort(Comparator
+                    .comparing(PageTrafficChange::getChange)
+                    .thenComparing(PageTrafficChange::getUrl));
         }
 
-        List<PageTrafficChange> changes = new ArrayList<>();
-        for (String url : unionUrls(current, previous)) {
-            Integer currentTraffic = current.getOrDefault(url, 0);
-            Integer previousTraffic = previous.getOrDefault(url, 0);
-            PageTrafficChange change = new PageTrafficChange();
-            change.setUrl(url);
-            change.setCurrent(currentTraffic);
-            change.setBaseline(previousTraffic);
-            change.setChange(currentTraffic - previousTraffic);
-            if (previousTraffic != 0) {
-                change.setChangeRate(BigDecimal.valueOf(currentTraffic - previousTraffic)
-                        .divide(BigDecimal.valueOf(previousTraffic), 4, RoundingMode.HALF_UP));
-            }
-            changes.add(change);
+        MonthlyMetric currentMetric = requiredMetric(clientId, month);
+        MonthlyMetric baselineMetric = requiredMetric(clientId, month.minusMonths(1));
+        int siteTrafficChange = currentMetric.getOrganicTraffic() - baselineMetric.getOrganicTraffic();
+
+        PageTrafficChanges result = new PageTrafficChanges();
+        result.setPages(pages);
+        result.setTotalPageChange(totalPageChange);
+        result.setSiteTrafficChange(siteTrafficChange);
+        if (siteTrafficChange != 0) {
+            result.setCoverageRate(BigDecimal.valueOf(totalPageChange)
+                    .divide(BigDecimal.valueOf(siteTrafficChange), 4, RoundingMode.HALF_UP));
         }
-        changes.sort(Comparator
-                .comparing(PageTrafficChange::getChange)
-                .thenComparing(PageTrafficChange::getUrl));
-        return changes;
+        return result;
     }
 
     @Override

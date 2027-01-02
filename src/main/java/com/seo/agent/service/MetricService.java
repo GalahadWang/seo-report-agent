@@ -2,7 +2,7 @@ package com.seo.agent.service;
 
 import com.seo.agent.dto.BacklinkDiff;
 import com.seo.agent.dto.KeywordDiff;
-import com.seo.agent.dto.PageTrafficChange;
+import com.seo.agent.dto.PageTrafficChanges;
 import com.seo.agent.dto.PeriodComparison;
 import com.seo.agent.dto.Top10Change;
 import com.seo.agent.dto.TrendPoint;
@@ -39,9 +39,10 @@ public interface MetricService {
     /**
      * 这个月相对上个月，每个 URL 的流量变化。
      * 按变化值从小到大排，跌得最多的在前面。
-     * 这个月和上个月都没有页面流量时返回空列表。
+     * 同时返回页面 change 合计、全站流量变化，以及覆盖率。
+     * 这个月和上个月都没有页面流量时，pages 为空列表。
      */
-    List<PageTrafficChange> pageTrafficChanges(Long clientId, LocalDate statMonth);
+    PageTrafficChanges pageTrafficChanges(Long clientId, LocalDate statMonth);
 
     /**
      * 这个月新增和丢失的外链。
