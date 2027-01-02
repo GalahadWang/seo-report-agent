@@ -123,3 +123,72 @@ key 只从环境变量读取，不要写进仓库。
 - `BACKUP_BASE_URL`、`BACKUP_MODEL`
 
 `application.yaml` 里仍保留 `spring.ai.openai.api-key`。这是 OpenAI starter 启动所需，业务调用不用这个自动客户端。没配 `DEEPSEEK_API_KEY` 时这里用占位符，保证本地能起来。
+
+## MCP 工具
+
+服务同时提供 MCP 入口，给 Cursor、Dify 这类客户端查数。协议是 Streamable HTTP（MCP 2025-03-26），endpoint 为 `/mcp`。`/metrics` 和 `/api/reports` 保持不变。
+
+除 `generate_monthly_report` 会写库外，其余工具只读。每个工具描述都写明：数字由系统计算，直接引用，不要自己计算。客户不存在或月份不是 `yyyy-MM` 时，工具返回错误信息，不抛异常。每次调用会打一条日志，记下工具名、参数和耗时。
+
+| 工具 | 作用 | 参数 |
+|---|---|---|
+| `list_clients` | 列出客户 ID、名称、报告语言 | 无 |
+| `get_month_over_month` | 环比 | `clientId`，`month`（`yyyy-MM`） |
+| `get_year_over_year` | 同比 | `clientId`，`month`（`yyyy-MM`） |
+| `get_top10_changes` | 前 10 关键词变化 | `clientId`，`month`（`yyyy-MM`） |
+| `get_keyword_changes` | 新增和丢失的关键词 | `clientId`，`month`（`yyyy-MM`） |
+| `get_traffic_trend` | 最近几个月趋势，默认 12 个月 | `clientId`，`month`（`yyyy-MM`），可选 `months` |
+| `get_page_traffic_changes` | 各 URL 流量涨跌，按跌幅排序 | `clientId`，`month`（`yyyy-MM`） |
+| `get_backlink_changes` | 新增和丢失的外链 | `clientId`，`month`（`yyyy-MM`） |
+| `generate_monthly_report` | 生成整份月报 | `clientId`，`month`（`yyyy-MM`），可选 `language` |
+
+没有页面流量或外链事件的月份返回空列表。
+
+### 两个入口
+
+```
+                    ┌─────────────────────────────────────┐
+  CRM / curl  ───►  │ 固定流程：LLM 工作流                 │
+                    │ POST /api/reports/generate          │
+                    │ GET  /api/reports/{id}              │
+                    │ GET  /metrics                       │
+                    └─────────────────┬───────────────────┘
+                                      │
+                                      ▼
+                               MetricService
+                               ReportGenerationService
+                                      ▲
+                                      │
+                    ┌─────────────────┴───────────────────┐
+  Cursor / Dify ─►  │ MCP：POST /mcp                      │
+                    │ list_clients / get_* / generate_*   │
+                    └─────────────────────────────────────┘
+```
+
+固定流程一次生成整份月报。MCP 让客户端按问题自己选工具：先看环比，再看页面和外链，需要时再生成月报。
+
+### 在 Cursor 里连接
+
+先启动服务：
+
+```bash
+./mvnw spring-boot:run
+```
+
+在项目里创建 `.cursor/mcp.json`，或写到 `~/.cursor/mcp.json`：
+
+```json
+{
+  "mcpServers": {
+    "seo-report": {
+      "url": "http://localhost:8080/mcp"
+    }
+  }
+}
+```
+
+保存后打开 Cursor Settings → MCP，确认 `seo-report` 已连接，并能看到上面 9 个工具。然后可以问：
+
+> 客户 1 在 2026-09 流量为什么下降
+
+合理的调用顺序是：`list_clients` → `get_month_over_month` → `get_page_traffic_changes` → `get_top10_changes` / `get_keyword_changes`。示例数据里客户 1 当月流量从 10000 降到 7000，`/blog/guide-a`、`/blog/guide-b`、`/blog/guide-c` 下跌，对应博客词掉出前 10。客户 1 这个月没有外链增减。

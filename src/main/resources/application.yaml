@@ -8,6 +8,17 @@ spring:
       # DeepSeek 和备用模型各自按 seo.llm 再建 ChatClient。
       api-key: ${DEEPSEEK_API_KEY:local-dev-placeholder}
       base-url: https://api.deepseek.com
+    mcp:
+      server:
+        # STREAMABLE 对应 MCP 2025-03-26。不要改成 MODERN，Dify 只支持 2025-03-26。
+        # 不写 protocol 时，WebMVC starter 会落到已弃用的 SSE。
+        protocol: STREAMABLE
+        name: seo-report-mcp
+        version: 1.0.0
+        # 生成月报可能超过默认 20 秒，这里放宽 MCP 请求等待时间。
+        request-timeout: 180s
+        streamable-http:
+          mcp-endpoint: /mcp
   datasource:
     url: jdbc:h2:mem:seo;DB_CLOSE_DELAY=-1
     driver-class-name: org.h2.Driver
